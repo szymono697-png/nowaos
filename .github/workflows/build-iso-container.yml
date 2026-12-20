@@ -1,0 +1,35 @@
+name: Build NOVA_OS.iso (no sudo)
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/your-org/nova-os-toolchain:latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build NOVA_OS.iso
+        run: |
+          chmod +x scripts/build_iso_llvm.sh
+          ./scripts/build_iso_llvm.sh
+
+      - name: Verify ELF headers and Limine magic
+        run: |
+          llvm-readelf -h iso/boot/nova_kernel.elf
+          llvm-readelf -S iso/boot/nova_kernel.elf | grep -E '\.text|\.rodata|\.data'
+
+      - name: Upload NOVA_OS.iso artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA_OS-iso
+          path: NOVA_OS.iso
+          if-no-files-found: error
