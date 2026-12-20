@@ -1,0 +1,47 @@
+name: Build NOVA_OS.iso
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install user-space tools
+        run: |
+          mkdir -p "$HOME/.local/bin" "$GITHUB_WORKSPACE/build/limine"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq clang lld llvm xorriso curl tar
+
+      - name: Fetch Limine binaries (v8.x release archive)
+        run: |
+          LIMINE_VER="v8.6.0"
+          curl -fsSL "https://github.com/limine-bootloader/limine/archive/refs/tags/${LIMINE_VER}.tar.gz" -o /tmp/limine.tar.gz
+          tar -xzf /tmp/limine.tar.gz -C /tmp
+          make -C "/tmp/limine-${LIMINE_VER#v}" -j"$(nproc)" CC=gcc
+          cp "/tmp/limine-${LIMINE_VER#v}/bin/limine" "$HOME/.local/bin/"
+          cp "/tmp/limine-${LIMINE_VER#v}/bin/limine-bios.sys" \
+             "/tmp/limine-${LIMINE_VER#v}/bin/limine-bios-cd.bin" \
+             "/tmp/limine-${LIMINE_VER#v}/bin/limine-uefi-cd.bin" \
+             "$GITHUB_WORKSPACE/build/limine/"
+
+      - name: Build NOVA OS ISO (no root required for compile/pack)
+        run: |
+          chmod +x scripts/build_iso_llvm.sh
+          ./scripts/build_iso_llvm.sh
+
+      - name: Upload NOVA_OS.iso artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NOVA_OS-iso
+          path: NOVA_OS.iso
+          if-no-files-found: error
